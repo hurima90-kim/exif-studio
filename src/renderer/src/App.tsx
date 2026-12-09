@@ -1,5 +1,5 @@
 import { Aperture, Check, Copy } from 'lucide-react'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import type { Photo } from '../types/photo'
 import MetadataTable from './components/MetadataTable'
 import PhotoDropzone from './components/PhotoDropzone'
-import { formatShutterSpeed } from '../utils/formatMetadata'
+import { formatMetadataCaption } from '../utils/formatMetadata'
 
 function App(): React.JSX.Element {
   const [photos, setPhotos] = useState<Photo[]>([])
@@ -80,20 +80,7 @@ function App(): React.JSX.Element {
     setSelectedId(firstPhoto.id)
   }
 
-  const metadataText = useMemo(() => {
-    if (!selected) return ''
-    const metadata = selected.metadata
-    return [
-      metadata.camera,
-      metadata.focalLength35mm ? `${metadata.focalLength35mm}mm` : null,
-      metadata.aperture ? `F${metadata.aperture}` : null,
-      metadata.iso ? `ISO${metadata.iso}` : null,
-      formatShutterSpeed(metadata.shutterSpeed),
-      photographer.trim() ? `by ${photographer.trim()}` : null
-    ]
-      .filter(Boolean)
-      .join(' · ')
-  }, [selected, photographer])
+  const metadataText = selected ? formatMetadataCaption(selected.metadata, photographer) : ''
 
   const copyMetadata = async (): Promise<void> => {
     await navigator.clipboard.writeText(metadataText)
@@ -167,8 +154,13 @@ function App(): React.JSX.Element {
             {selected && (
               <>
                 <span>Metadata preview</span>
-                <div className="metadata-preview">{metadataText}</div>
-                <Button variant="outline" className="copy-button" onClick={copyMetadata}>
+                <div className="metadata-preview">{metadataText || 'No metadata to copy'}</div>
+                <Button
+                  variant="outline"
+                  className="copy-button"
+                  onClick={copyMetadata}
+                  disabled={!metadataText}
+                >
                   {copied ? <Check /> : <Copy />}
                   {copied ? 'Copied' : 'Copy metadata'}
                 </Button>
