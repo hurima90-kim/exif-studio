@@ -1,34 +1,187 @@
-import Versions from './components/Versions'
-import electronLogo from './assets/electron.svg'
+import { Aperture, Check, Copy } from 'lucide-react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
+import type { Photo } from '../types/photo'
+import MetadataTable from './components/MetadataTable'
+import PhotoDropzone from './components/PhotoDropzone'
+import { formatShutterSpeed } from '../utils/formatMetadata'
 
 function App(): React.JSX.Element {
-  const ipcHandle = (): void => window.electron.ipcRenderer.send('ping')
+  const [photos, setPhotos] = useState<Photo[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [savedPhotographer, setSavedPhotographer] = useState('')
+  const [photographerDraft, setPhotographerDraft] = useState<string | null>(null)
+  const [photographerPending, setPhotographerPending] = useState(true)
+  const [photographerStatus, setPhotographerStatus] = useState('')
+  const selected = photos.find((photo) => photo.id === selectedId)
+  const photographer = photographerDraft ?? (savedPhotographer || selected?.metadata.author || '')
+
+  useEffect(() => {
+    let active = true
+    async function loadPhotographer(): Promise<void> {
+      try {
+        const name = await window.api.loadPhotographer()
+        if (active) setSavedPhotographer(name)
+      } catch (error) {
+        console.error('Could not load the saved photographer:', error)
+        if (active) setPhotographerStatus('Could not load the saved photographer.')
+      } finally {
+        if (active) setPhotographerPending(false)
+      }
+    }
+
+    void loadPhotographer()
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const savePhotographer = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault()
+    if (photographerPending) return
+
+    const name = photographer.trim()
+    setPhotographerPending(true)
+    setPhotographerStatus('')
+    try {
+      await window.api.savePhotographer(name)
+    } catch (error) {
+      // The file may have been saved even if the IPC call failed to return.
+      try {
+        const storedName = await window.api.loadPhotographer()
+        if (storedName !== name) {
+          console.error('Could not save the photographer:', error)
+          setPhotographerStatus('Could not save the photographer. Try again.')
+          return
+        }
+      } catch (readError) {
+        console.error('Could not verify the photographer save:', error, readError)
+        setPhotographerStatus('Could not confirm that the photographer was saved.')
+        return
+      }
+    } finally {
+      setPhotographerPending(false)
+    }
+
+    setSavedPhotographer(name)
+    setPhotographerDraft(null)
+    setPhotographerStatus(name ? 'Photographer saved.' : 'Saved photographer cleared.')
+  }
+
+  const handleImport = (added: Photo[]): void => {
+    const firstPhoto = added[0]
+    if (!firstPhoto) return
+
+    setPhotos((current) => [...current, ...added])
+    setSelectedId(firstPhoto.id)
+  }
+
+  const metadataText = useMemo(() => {
+    if (!selected) return ''
+    const metadata = selected.metadata
+    return [
+      metadata.camera,
+      metadata.focalLength35mm ? `${metadata.focalLength35mm}mm` : null,
+      metadata.aperture ? `F${metadata.aperture}` : null,
+      metadata.iso ? `ISO${metadata.iso}` : null,
+      formatShutterSpeed(metadata.shutterSpeed),
+      photographer.trim() ? `by ${photographer.trim()}` : null
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }, [selected, photographer])
+
+  const copyMetadata = async (): Promise<void> => {
+    await navigator.clipboard.writeText(metadataText)
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1600)
+  }
 
   return (
-    <>
-      <img alt="logo" className="logo" src={electronLogo} />
-      <div className="creator">Powered by electron-vite</div>
-      <div className="text">
-        Build an Electron app with <span className="react">React</span>
-        &nbsp;and <span className="ts">TypeScript</span>
-      </div>
-      <p className="tip">
-        Please try pressing <code>F12</code> to open the devTool
-      </p>
-      <div className="actions">
-        <div className="action">
-          <a href="https://electron-vite.org/" target="_blank" rel="noreferrer">
-            Documentation
-          </a>
+    <main className="studio-shell">
+      <header className="titlebar">
+        <div className="brand">
+          <Aperture aria-hidden="true" />
+          <span>EXIF Studio</span>
         </div>
-        <div className="action">
-          <a target="_blank" rel="noreferrer" onClick={ipcHandle}>
-            Send IPC
-          </a>
+      </header>
+
+      <section className="workspace">
+        <div className="photos-pane">
+          <PhotoDropzone onImport={handleImport} />
+
+          {selected && (
+            <div className="photo-stage">
+              <img src={selected.preview} alt={selected.name} />
+            </div>
+          )}
+
+          <div className="thumbnail-grid" aria-label="Photo list">
+            {photos.map((photo) => (
+              <button
+                type="button"
+                className={cn('photo-card', selectedId === photo.id && 'selected')}
+                key={photo.id}
+                onClick={() => setSelectedId(photo.id)}
+              >
+                <img src={photo.preview} alt="" />
+                <span title={photo.name}>{photo.name}</span>
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-      <Versions></Versions>
-    </>
+
+        <aside className="metadata-pane">
+          <div className="metadata-title">
+            <h1>Metadata</h1>
+            {!selected && <p>No photo selected</p>}
+          </div>
+          {selected && <MetadataTable photo={selected} />}
+
+          <div className="photographer-section">
+            <form className="photographer-form" onSubmit={savePhotographer}>
+              <label htmlFor="photographer">Photographer</label>
+              <div className="photographer-controls">
+                <Input
+                  id="photographer"
+                  value={photographer}
+                  placeholder="Photographer name"
+                  disabled={photographerPending}
+                  onChange={(event) => {
+                    setPhotographerDraft(event.target.value)
+                    setPhotographerStatus('')
+                  }}
+                />
+                <Button type="submit" variant="outline" disabled={photographerPending}>
+                  Save
+                </Button>
+              </div>
+              <div className="photographer-status" role="status">
+                {photographerStatus}
+              </div>
+            </form>
+            {selected && (
+              <>
+                <span>Metadata preview</span>
+                <div className="metadata-preview">{metadataText}</div>
+                <Button variant="outline" className="copy-button" onClick={copyMetadata}>
+                  {copied ? <Check /> : <Copy />}
+                  {copied ? 'Copied' : 'Copy metadata'}
+                </Button>
+              </>
+            )}
+          </div>
+        </aside>
+      </section>
+
+      <footer className="statusbar">
+        <span>Photos {photos.length}</span>
+      </footer>
+    </main>
   )
 }
 

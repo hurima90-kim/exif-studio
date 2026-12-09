@@ -1,0 +1,58 @@
+import { UploadCloud } from 'lucide-react'
+import { useDropzone } from 'react-dropzone'
+
+import { cn } from '@/lib/utils'
+import { extractMetadata } from '../../utils/extractMetadata'
+import type { Photo } from '../../types/photo'
+
+interface Props {
+  onImport: (photos: Photo[]) => void
+}
+
+export default function PhotoDropzone({ onImport }: Props): React.JSX.Element {
+  const onDrop = async (files: File[]): Promise<void> => {
+    const results = await Promise.allSettled(
+      files.map(async (file): Promise<Photo> => {
+        const metadata = await extractMetadata(file)
+
+        return {
+          id: crypto.randomUUID(),
+          name: file.name,
+          preview: URL.createObjectURL(file),
+          metadata
+        }
+      })
+    )
+
+    const photos = results.flatMap((result, index) => {
+      if (result.status === 'fulfilled') {
+        if (import.meta.env.DEV) {
+          console.log('[EXIF]', result.value.name, result.value.metadata)
+        }
+        return [result.value]
+      }
+
+      if (import.meta.env.DEV) {
+        console.warn('[EXIF] Could not import', files[index].name, result.reason)
+      }
+      return []
+    })
+
+    onImport(photos)
+  }
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    onDrop,
+    multiple: true,
+    accept: { 'image/jpeg': ['.jpg', '.jpeg'], 'image/tiff': ['.tif', '.tiff'] }
+  })
+
+  return (
+    <div {...getRootProps({ className: cn('dropzone', isDragActive && 'dropzone-active') })}>
+      <input {...getInputProps()} />
+      <UploadCloud aria-hidden="true" />
+      <strong>{isDragActive ? 'Drop images here' : 'Drag & Drop Images'}</strong>
+      <span>JPG, JPEG, TIFF</span>
+    </div>
+  )
+}

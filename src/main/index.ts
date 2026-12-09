@@ -1,4 +1,6 @@
 import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -51,6 +53,30 @@ app.whenReady().then(() => {
 
   // IPC test
   ipcMain.on('ping', () => console.log('pong'))
+
+  const userDataPath = app.getPath('userData')
+  const photographerPath = join(userDataPath, 'photographer.txt')
+  ipcMain.handle('photographer:load', async () => {
+    try {
+      return await readFile(photographerPath, 'utf8')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return ''
+      throw error
+    }
+  })
+  ipcMain.handle('photographer:save', async (_event, name: unknown) => {
+    if (typeof name !== 'string') throw new TypeError('Photographer name must be text')
+
+    await mkdir(userDataPath, { recursive: true })
+    const temporaryPath = `${photographerPath}.${randomUUID()}.tmp`
+    try {
+      await writeFile(temporaryPath, name, { encoding: 'utf8', flag: 'wx' })
+      await rename(temporaryPath, photographerPath)
+    } catch (error) {
+      await rm(temporaryPath, { force: true }).catch(() => {})
+      throw error
+    }
+  })
 
   createWindow()
 
