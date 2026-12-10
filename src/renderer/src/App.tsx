@@ -15,13 +15,18 @@ interface Gallery {
   selectedId: string | null
 }
 
+interface PhotographerStatus {
+  kind: 'success' | 'error'
+  message: string
+}
+
 function App(): React.JSX.Element {
   const [{ photos, selectedId }, setGallery] = useState<Gallery>({ photos: [], selectedId: null })
   const [copied, setCopied] = useState(false)
   const [savedPhotographer, setSavedPhotographer] = useState('')
   const [photographerDraft, setPhotographerDraft] = useState<string | null>(null)
   const [photographerPending, setPhotographerPending] = useState(true)
-  const [photographerStatus, setPhotographerStatus] = useState('')
+  const [photographerStatus, setPhotographerStatus] = useState<PhotographerStatus | null>(null)
   const selected = photos.find((photo) => photo.id === selectedId)
   const photographer = photographerDraft ?? (savedPhotographer || selected?.metadata.author || '')
 
@@ -33,7 +38,12 @@ function App(): React.JSX.Element {
         if (active) setSavedPhotographer(name)
       } catch (error) {
         console.error('Could not load the saved photographer:', error)
-        if (active) setPhotographerStatus('Could not load the saved photographer.')
+        if (active) {
+          setPhotographerStatus({
+            kind: 'error',
+            message: 'Could not load the saved photographer.'
+          })
+        }
       } finally {
         if (active) setPhotographerPending(false)
       }
@@ -51,7 +61,7 @@ function App(): React.JSX.Element {
 
     const name = photographer.trim()
     setPhotographerPending(true)
-    setPhotographerStatus('')
+    setPhotographerStatus(null)
     try {
       await window.api.savePhotographer(name)
     } catch (error) {
@@ -60,12 +70,18 @@ function App(): React.JSX.Element {
         const storedName = await window.api.loadPhotographer()
         if (storedName !== name) {
           console.error('Could not save the photographer:', error)
-          setPhotographerStatus('Could not save the photographer. Try again.')
+          setPhotographerStatus({
+            kind: 'error',
+            message: 'Could not save the photographer. Try again.'
+          })
           return
         }
       } catch (readError) {
         console.error('Could not verify the photographer save:', error, readError)
-        setPhotographerStatus('Could not confirm that the photographer was saved.')
+        setPhotographerStatus({
+          kind: 'error',
+          message: 'Could not confirm that the photographer was saved.'
+        })
         return
       }
     } finally {
@@ -74,7 +90,10 @@ function App(): React.JSX.Element {
 
     setSavedPhotographer(name)
     setPhotographerDraft(null)
-    setPhotographerStatus(name ? 'Photographer saved.' : 'Saved photographer cleared.')
+    setPhotographerStatus({
+      kind: 'success',
+      message: name ? 'Photographer saved.' : 'Saved photographer cleared.'
+    })
   }
 
   const handleImport = (added: Photo[]): void => {
@@ -192,36 +211,49 @@ function App(): React.JSX.Element {
           </header>
           {selected && <MetadataTable photo={selected} />}
 
-          <div className="photographer-section">
-            <form className="photographer-form" onSubmit={savePhotographer}>
-              <label htmlFor="photographer">Photographer</label>
-              <div className="photographer-controls">
-                <Input
-                  id="photographer"
-                  value={photographer}
-                  placeholder="Photographer name"
-                  disabled={photographerPending}
-                  onChange={(event) => {
-                    setPhotographerDraft(event.target.value)
-                    setPhotographerStatus('')
-                  }}
-                />
-                <Button type="submit" variant="outline" disabled={photographerPending}>
-                  Save
-                </Button>
-              </div>
-              <div className="photographer-status" role="status">
-                {photographerStatus}
-              </div>
-            </form>
+          <section className="caption-panel" aria-labelledby="caption-heading">
+            <div className="caption-header">
+              <h2 id="caption-heading">Caption</h2>
+              <form className="photographer-form" onSubmit={savePhotographer}>
+                <label htmlFor="photographer">Photographer</label>
+                <div className="photographer-controls">
+                  <Input
+                    id="photographer"
+                    value={photographer}
+                    placeholder="Photographer name"
+                    disabled={photographerPending}
+                    onChange={(event) => {
+                      setPhotographerDraft(event.target.value)
+                      setPhotographerStatus(null)
+                    }}
+                  />
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    size="sm"
+                    className="photographer-save"
+                    disabled={photographerPending}
+                  >
+                    {photographerStatus?.kind === 'success' ? 'Saved' : 'Save'}
+                  </Button>
+                </div>
+              </form>
+            </div>
+            <p
+              className={
+                photographerStatus?.kind === 'error' ? 'caption-feedback is-error' : 'sr-only'
+              }
+              role="status"
+            >
+              {photographerStatus?.message}
+            </p>
             {selected && (
               <>
-                <span>Metadata preview</span>
-                <div className="metadata-preview">{metadataText || 'No metadata to copy'}</div>
+                <p className="metadata-preview">{metadataText || 'No metadata to copy'}</p>
                 <CaptionedImageExport key={selected.id} photo={selected} caption={metadataText} />
               </>
             )}
-          </div>
+          </section>
         </section>
       </section>
     </main>

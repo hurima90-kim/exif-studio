@@ -23,6 +23,7 @@
   --primary-foreground: light-dark(#ffffff, #17191c);
   --accent: light-dark(#e8effe, #28354d);
   --ring: light-dark(#2a60b5, #a1bfff);
+  --status-error: light-dark(#a32534, #ffabb6);
 }
 
 body {
@@ -286,27 +287,52 @@ body {
   border-bottom: 0;
 }
 
-.photographer-section {
+.caption-panel {
   display: grid;
-  gap: 8px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
+  min-width: 0;
+  padding: 14px;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.caption-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.caption-header h2 {
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .photographer-form {
-  display: grid;
-  gap: 8px;
-  font-size: 14px;
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.photographer-form label {
+  color: var(--muted-foreground);
+  font-size: 13px;
 }
 
 .photographer-controls {
   display: flex;
-  gap: 8px;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
 }
 
 .photographer-controls input {
-  width: 175px;
+  width: 160px;
   min-width: 0;
+  height: 34px;
   background: var(--background);
   color: var(--foreground);
 }
@@ -316,18 +342,13 @@ body {
   opacity: 1;
 }
 
-.photographer-status,
-.photographer-section > span {
-  font-size: 13px;
-}
-
-.photographer-status:empty {
-  display: none;
+.photographer-save {
+  min-width: 64px;
 }
 
 .metadata-preview {
-  padding: 10px;
-  border-radius: 7px;
+  padding: 10px 12px;
+  border-radius: 8px;
   background: var(--sidebar);
   color: var(--foreground);
   font-size: 14px;
@@ -339,15 +360,35 @@ body {
   gap: 8px;
 }
 
-.caption-export-actions {
+.caption-export-toolbar {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
-.caption-export-status {
+.caption-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.caption-feedback {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   color: var(--muted-foreground);
   font-size: 13px;
+}
+
+.caption-feedback:empty {
+  position: absolute;
+}
+
+.caption-feedback.is-error {
+  color: var(--status-error);
 }
 
 .caption-image {
@@ -355,8 +396,14 @@ body {
   max-height: 360px;
   width: auto;
   height: auto;
-  border-radius: 7px;
+  display: block;
+  margin-inline: auto;
+  border-radius: 8px;
   vertical-align: top;
+}
+
+.caption-image[hidden] {
+  display: none;
 }
 
 :where(.photo-card, .dropzone, .metadata-group summary):focus-visible {

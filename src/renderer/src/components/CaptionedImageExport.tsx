@@ -1,4 +1,4 @@
-import { Download } from 'lucide-react'
+import { Check, Download, Eye } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -18,7 +18,7 @@ export default function CaptionedImageExport({ photo, caption }: Props): React.J
   const [showPreview, setShowPreview] = useState(false)
   const [previewFailed, setPreviewFailed] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState<'saved' | { error: string } | null>(null)
   const previewCanvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -44,12 +44,12 @@ export default function CaptionedImageExport({ photo, caption }: Props): React.J
     if (!caption || saving) return
     const saveImage = window.api?.saveCaptionedImage
     if (typeof saveImage !== 'function') {
-      setStatus('Image export is unavailable. Quit and restart EXIF Studio.')
+      setStatus({ error: 'Image export is unavailable. Quit and restart EXIF Studio.' })
       return
     }
 
     setSaving(true)
-    setStatus('')
+    setStatus(null)
 
     let canvas: HTMLCanvasElement | undefined
     let phase: 'decode' | 'encode' | 'save' = 'decode'
@@ -65,18 +65,24 @@ export default function CaptionedImageExport({ photo, caption }: Props): React.J
       phase = 'save'
       const result = await saveImage(photo.name, bytes)
 
-      if (result === 'saved') setStatus('Captioned image saved.')
-      if (result === 'exists') setStatus('A file already exists there. Choose a different name.')
+      if (result === 'saved') setStatus('saved')
+      if (result === 'exists') {
+        setStatus({ error: 'A file already exists there. Choose a different name.' })
+      }
     } catch (error) {
       console.error(`Captioned image export failed during ${phase}:`, error)
       if (phase === 'decode') {
-        setStatus('This photo could not be decoded for export. Try a JPEG copy of the photo.')
+        setStatus({
+          error: 'This photo could not be decoded for export. Try a JPEG copy of the photo.'
+        })
       } else if (phase === 'encode') {
-        setStatus('Could not generate the captioned JPEG. Try a smaller image.')
+        setStatus({ error: 'Could not generate the captioned JPEG. Try a smaller image.' })
       } else if (String(error).includes('No handler registered')) {
-        setStatus('Image export is unavailable. Quit and restart EXIF Studio.')
+        setStatus({ error: 'Image export is unavailable. Quit and restart EXIF Studio.' })
       } else {
-        setStatus('Could not open the save window or save the JPEG. See the console for details.')
+        setStatus({
+          error: 'Could not open the save window or save the JPEG. See the console for details.'
+        })
       }
     } finally {
       if (canvas) canvas.width = 0
@@ -86,25 +92,37 @@ export default function CaptionedImageExport({ photo, caption }: Props): React.J
 
   return (
     <div className="caption-export">
-      <div className="caption-export-actions">
-        <Button
-          type="button"
-          variant="outline"
-          aria-expanded={showPreview}
-          aria-controls="caption-image-preview"
-          disabled={!caption}
-          onClick={() => setShowPreview((visible) => !visible)}
-        >
-          {showPreview ? 'Hide image preview' : 'Preview image'}
-        </Button>
-        <Button type="button" variant="outline" disabled={!caption || saving} onClick={exportImage}>
-          <Download size={16} aria-hidden="true" />
-          {saving ? 'Exporting…' : 'Export image'}
-        </Button>
+      <div className="caption-export-toolbar">
+        <p className="caption-feedback" role="status">
+          {status === 'saved' && (
+            <>
+              <Check size={14} aria-hidden="true" />
+              Image saved
+            </>
+          )}
+        </p>
+        <div className="caption-export-actions">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-expanded={showPreview}
+            aria-controls="caption-image-preview"
+            disabled={!caption}
+            onClick={() => setShowPreview((visible) => !visible)}
+          >
+            <Eye size={16} aria-hidden="true" />
+            {showPreview ? 'Hide preview' : 'Preview image'}
+          </Button>
+          <Button type="button" size="sm" disabled={!caption || saving} onClick={exportImage}>
+            <Download size={16} aria-hidden="true" />
+            {saving ? 'Exporting…' : 'Export image'}
+          </Button>
+        </div>
       </div>
-      {status && (
-        <p className="caption-export-status" role="status">
-          {status}
+      {status && status !== 'saved' && (
+        <p className="caption-feedback is-error" role="alert">
+          {status.error}
         </p>
       )}
       <div id="caption-image-preview" hidden={!showPreview || !caption}>
@@ -118,7 +136,7 @@ export default function CaptionedImageExport({ photo, caption }: Props): React.J
           />
         )}
         {previewFailed && (
-          <p className="caption-export-status" role="status">
+          <p className="caption-feedback is-error" role="status">
             This photo could not be decoded for preview.
           </p>
         )}
