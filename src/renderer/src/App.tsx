@@ -1,4 +1,4 @@
-import { Aperture, Check, Copy } from 'lucide-react'
+import { Aperture, Check, Copy, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -9,9 +9,13 @@ import MetadataTable from './components/MetadataTable'
 import PhotoDropzone from './components/PhotoDropzone'
 import { formatMetadataCaption } from '../utils/formatMetadata'
 
+interface Gallery {
+  photos: Photo[]
+  selectedId: string | null
+}
+
 function App(): React.JSX.Element {
-  const [photos, setPhotos] = useState<Photo[]>([])
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [{ photos, selectedId }, setGallery] = useState<Gallery>({ photos: [], selectedId: null })
   const [copied, setCopied] = useState(false)
   const [savedPhotographer, setSavedPhotographer] = useState('')
   const [photographerDraft, setPhotographerDraft] = useState<string | null>(null)
@@ -76,8 +80,25 @@ function App(): React.JSX.Element {
     const firstPhoto = added[0]
     if (!firstPhoto) return
 
-    setPhotos((current) => [...current, ...added])
-    setSelectedId(firstPhoto.id)
+    setGallery((current) => ({
+      photos: [...current.photos, ...added],
+      selectedId: firstPhoto.id
+    }))
+  }
+
+  const removePhoto = (photo: Photo): void => {
+    setGallery((current) => {
+      const index = current.photos.findIndex(({ id }) => id === photo.id)
+      if (index === -1) return current
+
+      const remaining = current.photos.filter(({ id }) => id !== photo.id)
+      const neighbor = remaining[index] ?? remaining[index - 1]
+      return {
+        photos: remaining,
+        selectedId: current.selectedId === photo.id ? (neighbor?.id ?? null) : current.selectedId
+      }
+    })
+    URL.revokeObjectURL(photo.preview)
   }
 
   const metadataText = selected ? formatMetadataCaption(selected.metadata, photographer) : ''
@@ -109,15 +130,28 @@ function App(): React.JSX.Element {
 
           <div className="thumbnail-grid" aria-label="Photo list">
             {photos.map((photo) => (
-              <button
-                type="button"
-                className={cn('photo-card', selectedId === photo.id && 'selected')}
-                key={photo.id}
-                onClick={() => setSelectedId(photo.id)}
-              >
-                <img src={photo.preview} alt="" />
-                <span title={photo.name}>{photo.name}</span>
-              </button>
+              <div className="thumbnail-item" key={photo.id}>
+                <button
+                  type="button"
+                  className={cn('photo-card', selectedId === photo.id && 'selected')}
+                  aria-pressed={selectedId === photo.id}
+                  onClick={() => setGallery((current) => ({ ...current, selectedId: photo.id }))}
+                >
+                  <img src={photo.preview} alt="" />
+                  <span title={photo.name}>{photo.name}</span>
+                </button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="thumbnail-remove"
+                  aria-label={`Remove ${photo.name}`}
+                  title="Remove photo"
+                  onClick={() => removePhoto(photo)}
+                >
+                  <X size={14} aria-hidden="true" />
+                </Button>
+              </div>
             ))}
           </div>
         </div>

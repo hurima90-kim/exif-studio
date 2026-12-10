@@ -155,7 +155,28 @@ button {
   scrollbar-width: thin;
   scrollbar-color: #45454b transparent;
 }
+.thumbnail-item {
+  position: relative;
+  min-width: 0;
+}
+.thumbnail-remove {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 26px;
+  height: 26px;
+  border: 1px solid #ffffff45;
+  border-radius: 50%;
+  background: #151517e6;
+  cursor: pointer;
+}
+.thumbnail-remove:hover,
+.thumbnail-remove:focus-visible {
+  border-color: #e0e0e3;
+  background: #45454b;
+}
 .photo-card {
+  width: 100%;
   min-width: 0;
   cursor: pointer;
   border: 0;
