@@ -1,5 +1,5 @@
 import { Aperture, Check, Copy, X } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -101,6 +101,25 @@ function App(): React.JSX.Element {
     URL.revokeObjectURL(photo.preview)
   }
 
+  const selectPhoto = (id: string): void => {
+    setGallery((current) => ({ ...current, selectedId: id }))
+  }
+
+  const navigatePhotos = (event: KeyboardEvent<HTMLLIElement>, index: number): void => {
+    const { key, currentTarget } = event
+    if (key !== 'ArrowUp' && key !== 'ArrowDown') return
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+
+    event.preventDefault()
+    const nextPhoto = photos[key === 'ArrowUp' ? index - 1 : index + 1]
+    if (!nextPhoto) return
+
+    const nextItem =
+      key === 'ArrowUp' ? currentTarget.previousElementSibling : currentTarget.nextElementSibling
+    selectPhoto(nextPhoto.id)
+    nextItem?.querySelector<HTMLButtonElement>('.photo-card')?.focus()
+  }
+
   const metadataText = selected ? formatMetadataCaption(selected.metadata, photographer) : ''
 
   const copyMetadata = async (): Promise<void> => {
@@ -126,13 +145,17 @@ function App(): React.JSX.Element {
           <PhotoDropzone onImport={handleImport} />
 
           <ul className="photo-list" aria-label="Photo list">
-            {photos.map((photo) => (
-              <li className="thumbnail-item" key={photo.id}>
+            {photos.map((photo, index) => (
+              <li
+                className="thumbnail-item"
+                key={photo.id}
+                onKeyDown={(event) => navigatePhotos(event, index)}
+              >
                 <button
                   type="button"
                   className={cn('photo-card', selectedId === photo.id && 'selected')}
                   aria-pressed={selectedId === photo.id}
-                  onClick={() => setGallery((current) => ({ ...current, selectedId: photo.id }))}
+                  onClick={() => selectPhoto(photo.id)}
                 >
                   <img src={photo.preview} alt="" />
                   <span title={photo.name}>{photo.name}</span>
