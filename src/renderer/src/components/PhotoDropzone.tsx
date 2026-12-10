@@ -1,5 +1,6 @@
 import { UploadCloud } from 'lucide-react'
-import { useDropzone } from 'react-dropzone'
+import { flushSync } from 'react-dom'
+import { useDropzone, type FileRejection } from 'react-dropzone'
 
 import { cn } from '@/lib/utils'
 import { extractMetadata } from '../../utils/extractMetadata'
@@ -10,7 +11,7 @@ interface Props {
 }
 
 export default function PhotoDropzone({ onImport }: Props): React.JSX.Element {
-  const onDrop = async (files: File[]): Promise<void> => {
+  const onDrop = async (files: File[], fileRejections: FileRejection[]): Promise<void> => {
     const results = await Promise.allSettled(
       files.map(async (file): Promise<Photo> => {
         const metadata = await extractMetadata(file)
@@ -24,21 +25,35 @@ export default function PhotoDropzone({ onImport }: Props): React.JSX.Element {
       })
     )
 
-    const photos = results.flatMap((result, index) => {
+    const photos: Photo[] = []
+    const failedNames = fileRejections.map(({ file }) => file.name)
+
+    results.forEach((result, index) => {
       if (result.status === 'fulfilled') {
+        photos.push(result.value)
         if (import.meta.env.DEV) {
           console.log('[EXIF]', result.value.name, result.value.metadata)
         }
-        return [result.value]
+        return
       }
 
+      failedNames.push(files[index].name)
       if (import.meta.env.DEV) {
         console.warn('[EXIF] Could not import', files[index].name, result.reason)
       }
-      return []
     })
 
-    onImport(photos)
+    if (failedNames.length === 0) {
+      onImport(photos)
+      return
+    }
+
+    // Commit successful imports before the blocking alert opens.
+    if (photos.length > 0) flushSync(() => onImport(photos))
+    const fileList = failedNames.map((name) => `• ${name}`).join('\n')
+    window.alert(
+      `Import failed for the following files. They could not be read or are unsupported.\n\n${fileList}`
+    )
   }
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
