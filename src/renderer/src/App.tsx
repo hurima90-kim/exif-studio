@@ -119,18 +119,15 @@ function App(): React.JSX.Element {
       </header>
 
       <section className="workspace">
-        <div className="photos-pane">
+        <aside className="photos-pane" aria-labelledby="photos-heading">
+          <h2 id="photos-heading" className="photos-heading">
+            Photos <span>· {photos.length}</span>
+          </h2>
           <PhotoDropzone onImport={handleImport} />
 
-          {selected && (
-            <div className="photo-stage">
-              <img src={selected.preview} alt={selected.name} />
-            </div>
-          )}
-
-          <div className="thumbnail-grid" aria-label="Photo list">
+          <ul className="photo-list" aria-label="Photo list">
             {photos.map((photo) => (
-              <div className="thumbnail-item" key={photo.id}>
+              <li className="thumbnail-item" key={photo.id}>
                 <button
                   type="button"
                   className={cn('photo-card', selectedId === photo.id && 'selected')}
@@ -151,20 +148,28 @@ function App(): React.JSX.Element {
                 >
                   <X size={14} aria-hidden="true" />
                 </Button>
-              </div>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </aside>
 
-        <aside className="metadata-pane">
-          <div className="metadata-title">
-            <h1>Metadata</h1>
-            {!selected && <p>No photo selected</p>}
-          </div>
+        <section className="metadata-pane" aria-labelledby="metadata-heading">
+          <header className="metadata-heading">
+            <div className="metadata-title">
+              <h1 id="metadata-heading">Metadata</h1>
+              <p>{selected?.name ?? 'No photo selected'}</p>
+            </div>
+            {selected && (
+              <Button className="copy-button" onClick={copyMetadata} disabled={!metadataText}>
+                {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                {copied ? 'Copied' : 'Copy metadata'}
+              </Button>
+            )}
+          </header>
           {selected && <MetadataTable photo={selected} />}
 
           <div className="photographer-section">
-            <form className="photographer-form" onSubmit={savePhotographer}>
+            {/* <form className="photographer-form" onSubmit={savePhotographer}>
               <label htmlFor="photographer">Photographer</label>
               <div className="photographer-controls">
                 <Input
@@ -184,29 +189,16 @@ function App(): React.JSX.Element {
               <div className="photographer-status" role="status">
                 {photographerStatus}
               </div>
-            </form>
+            </form> */}
             {selected && (
               <>
                 <span>Metadata preview</span>
                 <div className="metadata-preview">{metadataText || 'No metadata to copy'}</div>
-                <Button
-                  variant="outline"
-                  className="copy-button"
-                  onClick={copyMetadata}
-                  disabled={!metadataText}
-                >
-                  {copied ? <Check /> : <Copy />}
-                  {copied ? 'Copied' : 'Copy metadata'}
-                </Button>
               </>
             )}
           </div>
-        </aside>
+        </section>
       </section>
-
-      <footer className="statusbar">
-        <span>Photos {photos.length}</span>
-      </footer>
     </main>
   )
 }

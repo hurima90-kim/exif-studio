@@ -51,7 +51,7 @@ export default function PhotoDropzone({ onImport }: Props): React.JSX.Element {
     <div {...getRootProps({ className: cn('dropzone', isDragActive && 'dropzone-active') })}>
       <input {...getInputProps()} />
       <UploadCloud aria-hidden="true" />
-      <strong>{isDragActive ? 'Drop images here' : 'Drag & Drop Images'}</strong>
+      <strong>{isDragActive ? 'Drop images here' : 'Add or drop photos'}</strong>
       <span>JPG, JPEG, TIFF</span>
     </div>
   )
