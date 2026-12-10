@@ -334,6 +334,31 @@ body {
   overflow-wrap: anywhere;
 }
 
+.caption-export {
+  display: grid;
+  gap: 8px;
+}
+
+.caption-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.caption-export-status {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.caption-image {
+  max-width: 100%;
+  max-height: 360px;
+  width: auto;
+  height: auto;
+  border-radius: 7px;
+  vertical-align: top;
+}
+
 :where(.photo-card, .dropzone, .metadata-group summary):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;

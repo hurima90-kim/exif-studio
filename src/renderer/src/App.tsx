@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import type { Photo } from '../types/photo'
+import CaptionedImageExport from './components/CaptionedImageExport'
 import MetadataTable from './components/MetadataTable'
 import PhotoDropzone from './components/PhotoDropzone'
 import { formatMetadataCaption } from '../utils/formatMetadata'
@@ -192,7 +193,7 @@ function App(): React.JSX.Element {
           {selected && <MetadataTable photo={selected} />}
 
           <div className="photographer-section">
-            {/* <form className="photographer-form" onSubmit={savePhotographer}>
+            <form className="photographer-form" onSubmit={savePhotographer}>
               <label htmlFor="photographer">Photographer</label>
               <div className="photographer-controls">
                 <Input
@@ -212,11 +213,12 @@ function App(): React.JSX.Element {
               <div className="photographer-status" role="status">
                 {photographerStatus}
               </div>
-            </form> */}
+            </form>
             {selected && (
               <>
                 <span>Metadata preview</span>
                 <div className="metadata-preview">{metadataText || 'No metadata to copy'}</div>
+                <CaptionedImageExport key={selected.id} photo={selected} caption={metadataText} />
               </>
             )}
           </div>

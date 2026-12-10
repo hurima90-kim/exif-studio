@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, dialog, ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'path'
@@ -74,6 +74,38 @@ app.whenReady().then(() => {
       await rename(temporaryPath, photographerPath)
     } catch (error) {
       await rm(temporaryPath, { force: true }).catch(() => {})
+      throw error
+    }
+  })
+
+  ipcMain.handle('caption:save-image', async (event, name: unknown, bytes: unknown) => {
+    if (typeof name !== 'string' || !(bytes instanceof ArrayBuffer)) {
+      throw new TypeError('Expected a file name and JPEG data')
+    }
+    const image = Buffer.from(bytes)
+    if (image.length < 4 || image[0] !== 0xff || image[1] !== 0xd8) {
+      throw new TypeError('Invalid JPEG data')
+    }
+
+    const filename = name.replace(/[<>:"/\\|?*\p{Cc}]/gu, '_').replace(/\.[^.]+$/, '')
+    const options = {
+      title: 'Save captioned image',
+      defaultPath: `${filename || 'photo'}-caption.jpg`,
+      filters: [{ name: 'JPEG image', extensions: ['jpg', 'jpeg'] }]
+    }
+    const parent = BrowserWindow.fromWebContents(event.sender)
+    const { canceled, filePath } = await (parent
+      ? dialog.showSaveDialog(parent, options)
+      : dialog.showSaveDialog(options))
+
+    if (canceled || !filePath) return 'cancelled'
+    const destination = /\.jpe?g$/i.test(filePath) ? filePath : `${filePath}.jpg`
+
+    try {
+      await writeFile(destination, image, { flag: 'wx' })
+      return 'saved'
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') return 'exists'
       throw error
     }
   })
