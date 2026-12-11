@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { MAX_PHOTOGRAPHER_NAME_LENGTH } from '../../shared/limits'
 import type { Photo } from '../types/photo'
 import CaptionedImageExport from './components/CaptionedImageExport'
 import MetadataTable from './components/MetadataTable'
@@ -240,6 +241,7 @@ function App(): React.JSX.Element {
                     id="photographer"
                     value={photographer}
                     placeholder="Photographer name"
+                    maxLength={MAX_PHOTOGRAPHER_NAME_LENGTH}
                     disabled={photographerPending}
                     onChange={(event) => {
                       setPhotographerDraft(event.target.value)

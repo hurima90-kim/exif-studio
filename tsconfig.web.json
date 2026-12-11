@@ -6,7 +6,8 @@
     "src/renderer/src/**/*.tsx",
     "src/preload/*.d.ts",
     "src/renderer/types/**/*.ts",
-    "src/renderer/utils/**/*.ts"
+    "src/renderer/utils/**/*.ts",
+    "src/shared/**/*.ts"
   ],
   "compilerOptions": {
     "composite": true,

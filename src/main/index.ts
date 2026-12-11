@@ -1,8 +1,33 @@
-import { app, shell, BrowserWindow, dialog, ipcMain } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  type IpcMainInvokeEvent,
+  type WebContents
+} from 'electron'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'path'
+import { pathToFileURL } from 'node:url'
 import icon from '../../resources/icon.png?asset'
+import { MAX_EXPORT_JPEG_BYTES, MAX_PHOTOGRAPHER_NAME_LENGTH } from '../shared/limits'
+
+const trustedRenderers = new WeakMap<WebContents, string>()
+
+function requireAppWindow(event: IpcMainInvokeEvent): BrowserWindow {
+  const frame = event.senderFrame
+  const window = BrowserWindow.fromWebContents(event.sender)
+  if (
+    !window ||
+    !frame ||
+    frame.parent !== null ||
+    frame.url !== trustedRenderers.get(event.sender)
+  ) {
+    throw new Error('Untrusted IPC sender')
+  }
+  return window
+}
 
 function watchWindowShortcuts(window: BrowserWindow): void {
   window.webContents.on('before-input-event', (event, input) => {
@@ -30,7 +55,9 @@ function createWindow(): void {
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false
     }
   })
 
@@ -38,18 +65,26 @@ function createWindow(): void {
     mainWindow.show()
   })
 
-  mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
-    return { action: 'deny' }
-  })
+  const contents = mainWindow.webContents
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  contents.on('will-navigate', (event) => event.preventDefault())
+  contents.on('will-frame-navigate', (event) => event.preventDefault())
+  contents.on('will-redirect', (event) => event.preventDefault())
 
-  // HMR for renderer base on electron-vite cli.
-  // Load the remote URL for development or the local html file for production.
-  if (!app.isPackaged && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
-  } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
-  }
+  const devUrl = !app.isPackaged && process.env['ELECTRON_RENDERER_URL']
+  const rendererUrl = devUrl
+    ? new URL(devUrl).href
+    : pathToFileURL(join(__dirname, '../renderer/index.html')).href
+  trustedRenderers.set(contents, rendererUrl)
+  // Recover if Chromium commits an internal page without a cancellable navigation event.
+  contents.on('did-navigate', (_event, url) => {
+    if (url !== rendererUrl) {
+      void contents.loadURL(rendererUrl).catch((error) => {
+        console.error('Could not restore the app page:', error)
+      })
+    }
+  })
+  void mainWindow.loadURL(rendererUrl)
 }
 
 // This method will be called when Electron has finished
@@ -64,12 +99,10 @@ app.whenReady().then(() => {
     watchWindowShortcuts(window)
   })
 
-  // IPC test
-  ipcMain.on('ping', () => console.log('pong'))
-
   const userDataPath = app.getPath('userData')
   const photographerPath = join(userDataPath, 'photographer.txt')
-  ipcMain.handle('photographer:load', async () => {
+  ipcMain.handle('photographer:load', async (event) => {
+    requireAppWindow(event)
     try {
       return await readFile(photographerPath, 'utf8')
     } catch (error) {
@@ -77,8 +110,11 @@ app.whenReady().then(() => {
       throw error
     }
   })
-  ipcMain.handle('photographer:save', async (_event, name: unknown) => {
-    if (typeof name !== 'string') throw new TypeError('Photographer name must be text')
+  ipcMain.handle('photographer:save', async (event, name: unknown) => {
+    requireAppWindow(event)
+    if (typeof name !== 'string' || name.length > MAX_PHOTOGRAPHER_NAME_LENGTH) {
+      throw new TypeError('Invalid photographer name')
+    }
 
     await mkdir(userDataPath, { recursive: true })
     const temporaryPath = `${photographerPath}.${randomUUID()}.tmp`
@@ -92,11 +128,18 @@ app.whenReady().then(() => {
   })
 
   ipcMain.handle('caption:save-image', async (event, name: unknown, bytes: unknown) => {
-    if (typeof name !== 'string' || !(bytes instanceof ArrayBuffer)) {
+    const parent = requireAppWindow(event)
+    if (typeof name !== 'string' || name.length > 255 || !(bytes instanceof ArrayBuffer)) {
       throw new TypeError('Expected a file name and JPEG data')
     }
+    if (bytes.byteLength > MAX_EXPORT_JPEG_BYTES)
+      throw new RangeError('JPEG exceeds the save limit')
     const image = Buffer.from(bytes)
-    if (image.length < 4 || image[0] !== 0xff || image[1] !== 0xd8) {
+    if (
+      image.length < 4 ||
+      image.readUInt16BE(0) !== 0xffd8 ||
+      image.readUInt16BE(image.length - 2) !== 0xffd9
+    ) {
       throw new TypeError('Invalid JPEG data')
     }
 
@@ -106,10 +149,7 @@ app.whenReady().then(() => {
       defaultPath: `${filename || 'photo'}-caption.jpg`,
       filters: [{ name: 'JPEG image', extensions: ['jpg', 'jpeg'] }]
     }
-    const parent = BrowserWindow.fromWebContents(event.sender)
-    const { canceled, filePath } = await (parent
-      ? dialog.showSaveDialog(parent, options)
-      : dialog.showSaveDialog(options))
+    const { canceled, filePath } = await dialog.showSaveDialog(parent, options)
 
     if (canceled || !filePath) return 'cancelled'
     const destination = /\.jpe?g$/i.test(filePath) ? filePath : `${filePath}.jpg`

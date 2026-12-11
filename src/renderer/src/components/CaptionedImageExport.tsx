@@ -2,6 +2,7 @@ import { Check, Download, Eye } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { MAX_EXPORT_JPEG_BYTES } from '../../../shared/limits'
 import type { Photo } from '../../types/photo'
 import { CAPTION_PREVIEW_EDGE, drawCaptionedImage } from '../../utils/captionedImage'
 import type { CaptionRequest, CaptionResult } from '../../utils/captionedImage.worker'
@@ -110,6 +111,10 @@ export default function CaptionedImageExport({
         throw new Error(`Image processing failed during ${phase}`)
       }
       if (encoded.type !== 'export') throw new Error('Unexpected image worker response')
+      if (encoded.bytes.byteLength > MAX_EXPORT_JPEG_BYTES) {
+        setStatus({ error: 'The captioned JPEG exceeds 64 MiB. Try a smaller image.' })
+        return
+      }
       phase = 'save'
       const result = await saveImage(photo.name, encoded.bytes)
 
