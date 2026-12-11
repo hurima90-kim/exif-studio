@@ -1,11 +1,12 @@
-export async function loadCaptionImage(source: string): Promise<HTMLImageElement> {
-  const image = new Image()
-  image.src = source
-  await image.decode()
-  return image
-}
+export const CAPTION_PREVIEW_EDGE = 960
+const EXPORT_MAX_EDGE = 8192
+const EXPORT_MAX_PIXELS = 24_000_000
 
-function wrapCaption(ctx: CanvasRenderingContext2D, caption: string, width: number): string[] {
+function wrapCaption(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  caption: string,
+  width: number
+): string[] {
   const lines: string[] = []
   let line = ''
 
@@ -32,12 +33,12 @@ function wrapCaption(ctx: CanvasRenderingContext2D, caption: string, width: numb
 }
 
 export function drawCaptionedImage(
-  canvas: HTMLCanvasElement,
-  image: HTMLImageElement,
+  canvas: HTMLCanvasElement | OffscreenCanvas,
+  image: ImageBitmap,
   caption: string,
-  previewLimit?: number
-): void {
-  const { naturalWidth: width, naturalHeight: height } = image
+  maxEdge = EXPORT_MAX_EDGE
+): boolean {
+  const { width, height } = image
   const ctx = canvas.getContext('2d', { alpha: false })
   if (!ctx || !width || !height) throw new Error('Could not prepare the image canvas')
 
@@ -48,11 +49,15 @@ export function drawCaptionedImage(
   const font = `italic 600 ${fontSize}px system-ui, sans-serif`
   ctx.font = font
   const lines = wrapCaption(ctx, caption, width - 2 * sidePadding)
-  const outputHeight = height + 2 * verticalPadding + lines.length * lineHeight
-  const scale = previewLimit ? Math.min(1, previewLimit / Math.max(width, outputHeight)) : 1
+  const outputHeight = Math.ceil(height + 2 * verticalPadding + lines.length * lineHeight)
+  const scale = Math.min(
+    1,
+    maxEdge / Math.max(width, outputHeight),
+    Math.sqrt(EXPORT_MAX_PIXELS / (width * outputHeight))
+  )
 
-  canvas.width = Math.ceil(width * scale)
-  canvas.height = Math.ceil(outputHeight * scale)
+  canvas.width = Math.max(1, Math.floor(width * scale))
+  canvas.height = Math.max(1, Math.floor(outputHeight * scale))
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
   ctx.fillStyle = '#000'
   ctx.fillRect(0, 0, width, outputHeight)
@@ -64,17 +69,5 @@ export function drawCaptionedImage(
   lines.forEach((line, index) => {
     ctx.fillText(line, width / 2, height + verticalPadding + (index + 0.5) * lineHeight)
   })
-}
-
-export function encodeCaptionedJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (blob?.type === 'image/jpeg') resolve(blob)
-        else reject(new Error('Could not encode the JPEG'))
-      },
-      'image/jpeg',
-      0.95
-    )
-  })
+  return scale < 1
 }

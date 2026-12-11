@@ -31,6 +31,7 @@ export interface PhotoMetadata {
 export interface Photo {
   id: string
   name: string
-  preview: string
+  file: File
+  thumbnailUrl: string | null
   metadata: PhotoMetadata
 }

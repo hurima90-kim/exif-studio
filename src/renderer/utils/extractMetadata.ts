@@ -40,22 +40,12 @@ export async function extractMetadata(file: File): Promise<PhotoMetadata> {
   })
 
   const creator = exif?.Artist ?? exif?.Creator
-  let width = exif?.ExifImageWidth || exif?.ImageWidth || null
-  let height = exif?.ExifImageHeight || exif?.ImageHeight || null
-
-  if (!width || !height) {
-    const bitmap = await createImageBitmap(file, { imageOrientation: 'none' })
-    width = bitmap.width
-    height = bitmap.height
-    bitmap.close()
-  }
-
   return {
     fileSize: file.size,
     fileType: file.type,
     lastModified: file.lastModified,
-    width,
-    height,
+    width: exif?.ExifImageWidth || exif?.ImageWidth || null,
+    height: exif?.ExifImageHeight || exif?.ImageHeight || null,
     cameraMake: exif?.Make ?? null,
     camera: exif?.Model ?? null,
     software: exif?.Software ?? null,

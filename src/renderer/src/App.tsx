@@ -1,5 +1,5 @@
 import { Aperture, Check, Copy, X } from 'lucide-react'
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -22,6 +22,8 @@ interface PhotographerStatus {
 
 function App(): React.JSX.Element {
   const [{ photos, selectedId }, setGallery] = useState<Gallery>({ photos: [], selectedId: null })
+  const thumbnailUrls = useRef(new Set<string>())
+  const [exporting, setExporting] = useState(false)
   const [copied, setCopied] = useState(false)
   const [savedPhotographer, setSavedPhotographer] = useState('')
   const [photographerDraft, setPhotographerDraft] = useState<string | null>(null)
@@ -29,6 +31,14 @@ function App(): React.JSX.Element {
   const [photographerStatus, setPhotographerStatus] = useState<PhotographerStatus | null>(null)
   const selected = photos.find((photo) => photo.id === selectedId)
   const photographer = photographerDraft ?? (savedPhotographer || selected?.metadata.author || '')
+
+  useEffect(() => {
+    const urls = thumbnailUrls.current
+    return () => {
+      for (const url of urls) URL.revokeObjectURL(url)
+      urls.clear()
+    }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -96,13 +106,15 @@ function App(): React.JSX.Element {
     })
   }
 
-  const handleImport = (added: Photo[]): void => {
-    const firstPhoto = added[0]
-    if (!firstPhoto) return
+  const handleImport = (added: Photo[], selectFirst: boolean): void => {
+    if (added.length === 0) return
+    for (const { thumbnailUrl } of added) {
+      if (thumbnailUrl) thumbnailUrls.current.add(thumbnailUrl)
+    }
 
     setGallery((current) => ({
       photos: [...current.photos, ...added],
-      selectedId: firstPhoto.id
+      selectedId: selectFirst ? added[0].id : current.selectedId
     }))
   }
 
@@ -118,7 +130,10 @@ function App(): React.JSX.Element {
         selectedId: current.selectedId === photo.id ? (neighbor?.id ?? null) : current.selectedId
       }
     })
-    URL.revokeObjectURL(photo.preview)
+    if (photo.thumbnailUrl) {
+      URL.revokeObjectURL(photo.thumbnailUrl)
+      thumbnailUrls.current.delete(photo.thumbnailUrl)
+    }
   }
 
   const selectPhoto = (id: string): void => {
@@ -177,7 +192,11 @@ function App(): React.JSX.Element {
                   aria-pressed={selectedId === photo.id}
                   onClick={() => selectPhoto(photo.id)}
                 >
-                  <img src={photo.preview} alt="" />
+                  {photo.thumbnailUrl ? (
+                    <img src={photo.thumbnailUrl} alt="" loading="lazy" decoding="async" />
+                  ) : (
+                    <span className="thumbnail-placeholder" aria-hidden="true" />
+                  )}
                   <span title={photo.name}>{photo.name}</span>
                 </button>
                 <Button
@@ -250,7 +269,13 @@ function App(): React.JSX.Element {
             {selected && (
               <>
                 <p className="metadata-preview">{metadataText || 'No metadata to copy'}</p>
-                <CaptionedImageExport key={selected.id} photo={selected} caption={metadataText} />
+                <CaptionedImageExport
+                  key={selected.id}
+                  photo={selected}
+                  caption={metadataText}
+                  saving={exporting}
+                  onSavingChange={setExporting}
+                />
               </>
             )}
           </section>

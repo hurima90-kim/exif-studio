@@ -3,42 +3,93 @@ import { useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import type { Photo } from '../../types/photo'
-import {
-  drawCaptionedImage,
-  encodeCaptionedJpeg,
-  loadCaptionImage
-} from '../../utils/captionedImage'
+import { CAPTION_PREVIEW_EDGE, drawCaptionedImage } from '../../utils/captionedImage'
+import type { CaptionRequest, CaptionResult } from '../../utils/captionedImage.worker'
 
 interface Props {
   photo: Photo
   caption: string
+  saving: boolean
+  onSavingChange: (saving: boolean) => void
 }
 
-export default function CaptionedImageExport({ photo, caption }: Props): React.JSX.Element {
+function runCaptionWorker(request: CaptionRequest, signal?: AbortSignal): Promise<CaptionResult> {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted()
+    const worker = new Worker(new URL('../../utils/captionedImage.worker.ts', import.meta.url), {
+      type: 'module'
+    })
+    const cleanup = (): void => {
+      signal?.removeEventListener('abort', abort)
+      worker.terminate()
+    }
+    const abort = (): void => {
+      cleanup()
+      reject(signal?.reason)
+    }
+    const fail = (): void => {
+      cleanup()
+      reject(new Error('Image processing worker failed'))
+    }
+    signal?.addEventListener('abort', abort, { once: true })
+    worker.onerror = fail
+    worker.onmessageerror = fail
+    worker.onmessage = ({ data }: MessageEvent<CaptionResult>) => {
+      cleanup()
+      resolve(data)
+    }
+    try {
+      worker.postMessage(request)
+    } catch (error) {
+      cleanup()
+      reject(error)
+    }
+  })
+}
+
+export default function CaptionedImageExport({
+  photo,
+  caption,
+  saving,
+  onSavingChange
+}: Props): React.JSX.Element {
   const [showPreview, setShowPreview] = useState(false)
   const [previewFailed, setPreviewFailed] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [status, setStatus] = useState<'saved' | { error: string } | null>(null)
+  const [preview, setPreview] = useState<ImageBitmap | null>(null)
+  const [status, setStatus] = useState<'saved' | 'resized' | { error: string } | null>(null)
   const previewCanvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
-    const canvas = previewCanvas.current
-    if (!showPreview || !canvas || !caption) return
-
-    let active = true
-    void loadCaptionImage(photo.preview)
-      .then((image) => {
-        if (!active) return
-        drawCaptionedImage(canvas, image, caption, 960)
-        setPreviewFailed(false)
+    if (!showPreview) return
+    const controller = new AbortController()
+    let bitmap: ImageBitmap | undefined
+    void runCaptionWorker({ type: 'preview', file: photo.file }, controller.signal)
+      .then((result) => {
+        if (result.type !== 'preview') throw new Error('Could not decode preview')
+        if (controller.signal.aborted) {
+          result.bitmap.close()
+          return
+        }
+        bitmap = result.bitmap
+        setPreview(bitmap)
       })
       .catch(() => {
-        if (active) setPreviewFailed(true)
+        if (!controller.signal.aborted) setPreviewFailed(true)
       })
     return () => {
-      active = false
+      controller.abort()
+      bitmap?.close()
     }
-  }, [showPreview, photo.preview, caption])
+  }, [showPreview, photo.file])
+
+  useEffect(() => {
+    const canvas = previewCanvas.current
+    if (!canvas || !preview || !caption) return
+    drawCaptionedImage(canvas, preview, caption, CAPTION_PREVIEW_EDGE)
+    return () => {
+      canvas.width = 0
+    }
+  }, [preview, caption])
 
   const exportImage = async (): Promise<void> => {
     if (!caption || saving) return
@@ -48,24 +99,21 @@ export default function CaptionedImageExport({ photo, caption }: Props): React.J
       return
     }
 
-    setSaving(true)
+    onSavingChange(true)
     setStatus(null)
 
-    let canvas: HTMLCanvasElement | undefined
-    let phase: 'decode' | 'encode' | 'save' = 'decode'
+    let phase: 'decode' | 'encode' | 'save' = 'encode'
     try {
-      const image = await loadCaptionImage(photo.preview)
-      phase = 'encode'
-      canvas = document.createElement('canvas')
-      drawCaptionedImage(canvas, image, caption)
-      const jpeg = await encodeCaptionedJpeg(canvas)
-      canvas.width = 0
-      canvas = undefined
-      const bytes = await jpeg.arrayBuffer()
+      const encoded = await runCaptionWorker({ type: 'export', file: photo.file, caption })
+      if (encoded.type === 'error') {
+        phase = encoded.phase
+        throw new Error(`Image processing failed during ${phase}`)
+      }
+      if (encoded.type !== 'export') throw new Error('Unexpected image worker response')
       phase = 'save'
-      const result = await saveImage(photo.name, bytes)
+      const result = await saveImage(photo.name, encoded.bytes)
 
-      if (result === 'saved') setStatus('saved')
+      if (result === 'saved') setStatus(encoded.resized ? 'resized' : 'saved')
       if (result === 'exists') {
         setStatus({ error: 'A file already exists there. Choose a different name.' })
       }
@@ -85,8 +133,7 @@ export default function CaptionedImageExport({ photo, caption }: Props): React.J
         })
       }
     } finally {
-      if (canvas) canvas.width = 0
-      setSaving(false)
+      onSavingChange(false)
     }
   }
 
@@ -94,10 +141,10 @@ export default function CaptionedImageExport({ photo, caption }: Props): React.J
     <div className="caption-export">
       <div className="caption-export-toolbar">
         <p className="caption-feedback" role="status">
-          {status === 'saved' && (
+          {(status === 'saved' || status === 'resized') && (
             <>
               <Check size={14} aria-hidden="true" />
-              Image saved
+              {status === 'resized' ? 'Image saved at a reduced resolution' : 'Image saved'}
             </>
           )}
         </p>
@@ -109,7 +156,11 @@ export default function CaptionedImageExport({ photo, caption }: Props): React.J
             aria-expanded={showPreview}
             aria-controls="caption-image-preview"
             disabled={!caption}
-            onClick={() => setShowPreview((visible) => !visible)}
+            onClick={() => {
+              setShowPreview(!showPreview)
+              setPreview(null)
+              setPreviewFailed(false)
+            }}
           >
             <Eye size={16} aria-hidden="true" />
             {showPreview ? 'Hide preview' : 'Preview image'}
@@ -120,7 +171,7 @@ export default function CaptionedImageExport({ photo, caption }: Props): React.J
           </Button>
         </div>
       </div>
-      {status && status !== 'saved' && (
+      {typeof status === 'object' && status && (
         <p className="caption-feedback is-error" role="alert">
           {status.error}
         </p>
@@ -132,7 +183,7 @@ export default function CaptionedImageExport({ photo, caption }: Props): React.J
             ref={previewCanvas}
             role="img"
             aria-label={`Captioned preview of ${photo.name}`}
-            hidden={previewFailed}
+            hidden={!preview || previewFailed}
           />
         )}
         {previewFailed && (

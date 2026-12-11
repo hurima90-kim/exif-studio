@@ -158,7 +158,8 @@ body {
   border-color: var(--ring);
 }
 
-.photo-card img {
+.photo-card img,
+.photo-card .thumbnail-placeholder {
   width: 34px;
   height: 28px;
   flex: none;
@@ -166,6 +167,13 @@ body {
   object-fit: cover;
   background: var(--border);
   -webkit-user-drag: none;
+}
+
+.import-error {
+  margin: 0 0 8px;
+  color: var(--status-error);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .photo-card span {
