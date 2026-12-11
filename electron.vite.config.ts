@@ -10,6 +10,7 @@ export default defineConfig(({ command }) => ({
   main: {},
   preload: {},
   renderer: {
+    build: { minify: true },
     html: command === 'serve' ? { cspNonce: devNonce } : undefined,
     resolve: {
       alias: {

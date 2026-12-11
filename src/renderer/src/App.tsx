@@ -1,14 +1,13 @@
-import { Aperture, Check, Copy, X } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { Aperture, Check, Copy } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { cn } from '@/lib/utils'
 import { MAX_PHOTOGRAPHER_NAME_LENGTH } from '../../shared/limits'
 import type { Photo } from '../types/photo'
 import CaptionedImageExport from './components/CaptionedImageExport'
 import MetadataTable from './components/MetadataTable'
-import PhotoDropzone from './components/PhotoDropzone'
+import PhotoGallery from './components/PhotoGallery'
 import { formatMetadataCaption } from '../utils/formatMetadata'
 
 interface Gallery {
@@ -107,7 +106,7 @@ function App(): React.JSX.Element {
     })
   }
 
-  const handleImport = (added: Photo[], selectFirst: boolean): void => {
+  const handleImport = useCallback((added: Photo[], selectFirst: boolean): void => {
     if (added.length === 0) return
     for (const { thumbnailUrl } of added) {
       if (thumbnailUrl) thumbnailUrls.current.add(thumbnailUrl)
@@ -117,9 +116,9 @@ function App(): React.JSX.Element {
       photos: [...current.photos, ...added],
       selectedId: selectFirst ? added[0].id : current.selectedId
     }))
-  }
+  }, [])
 
-  const removePhoto = (photo: Photo): void => {
+  const removePhoto = useCallback((photo: Photo): void => {
     setGallery((current) => {
       const index = current.photos.findIndex(({ id }) => id === photo.id)
       if (index === -1) return current
@@ -135,26 +134,11 @@ function App(): React.JSX.Element {
       URL.revokeObjectURL(photo.thumbnailUrl)
       thumbnailUrls.current.delete(photo.thumbnailUrl)
     }
-  }
+  }, [])
 
-  const selectPhoto = (id: string): void => {
-    setGallery((current) => ({ ...current, selectedId: id }))
-  }
-
-  const navigatePhotos = (event: KeyboardEvent<HTMLLIElement>, index: number): void => {
-    const { key, currentTarget } = event
-    if (key !== 'ArrowUp' && key !== 'ArrowDown') return
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-
-    event.preventDefault()
-    const nextPhoto = photos[key === 'ArrowUp' ? index - 1 : index + 1]
-    if (!nextPhoto) return
-
-    const nextItem =
-      key === 'ArrowUp' ? currentTarget.previousElementSibling : currentTarget.nextElementSibling
-    selectPhoto(nextPhoto.id)
-    nextItem?.querySelector<HTMLButtonElement>('.photo-card')?.focus()
-  }
+  const selectPhoto = useCallback((id: string): void => {
+    setGallery((current) => (current.selectedId === id ? current : { ...current, selectedId: id }))
+  }, [])
 
   const metadataText = selected ? formatMetadataCaption(selected.metadata, photographer) : ''
 
@@ -174,47 +158,13 @@ function App(): React.JSX.Element {
       </header>
 
       <section className="workspace">
-        <aside className="photos-pane" aria-labelledby="photos-heading">
-          <h2 id="photos-heading" className="photos-heading">
-            Photos <span>· {photos.length}</span>
-          </h2>
-          <PhotoDropzone onImport={handleImport} />
-
-          <ul className="photo-list" aria-label="Photo list">
-            {photos.map((photo, index) => (
-              <li
-                className="thumbnail-item"
-                key={photo.id}
-                onKeyDown={(event) => navigatePhotos(event, index)}
-              >
-                <button
-                  type="button"
-                  className={cn('photo-card', selectedId === photo.id && 'selected')}
-                  aria-pressed={selectedId === photo.id}
-                  onClick={() => selectPhoto(photo.id)}
-                >
-                  {photo.thumbnailUrl ? (
-                    <img src={photo.thumbnailUrl} alt="" loading="lazy" decoding="async" />
-                  ) : (
-                    <span className="thumbnail-placeholder" aria-hidden="true" />
-                  )}
-                  <span title={photo.name}>{photo.name}</span>
-                </button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="thumbnail-remove"
-                  aria-label={`Remove ${photo.name}`}
-                  title="Remove photo"
-                  onClick={() => removePhoto(photo)}
-                >
-                  <X size={14} aria-hidden="true" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </aside>
+        <PhotoGallery
+          photos={photos}
+          selectedId={selectedId}
+          onImport={handleImport}
+          onSelect={selectPhoto}
+          onRemove={removePhoto}
+        />
 
         <section className="metadata-pane" aria-labelledby="metadata-heading">
           <header className="metadata-heading">
