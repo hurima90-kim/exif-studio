@@ -9,12 +9,17 @@ asarUnpack:
   - resources/**
 win:
   executableName: exif-studio
+  # Keep executable metadata and icons, but skip Authenticode signing.
+  signExecutable: false
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
 mac:
+  # Build an unsigned app. Users will need to approve it in macOS Gatekeeper.
+  identity: null
+  hardenedRuntime: false
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:

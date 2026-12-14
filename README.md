@@ -32,3 +32,21 @@ $ npm run build:mac
 # For Linux
 $ npm run build:linux
 ```
+
+## Release
+
+GitHub Actions builds unsigned installers for Windows, macOS, and Linux when a
+version tag is pushed. The tag must match the version in `package.json`.
+
+```bash
+npm version patch
+git push origin master --follow-tags
+```
+
+The workflow creates or updates the matching GitHub Release and uploads the
+installers plus `SHA256SUMS.txt`. No signing secrets or certificates are
+required.
+
+Unsigned applications trigger operating-system security warnings. Windows may
+show Microsoft Defender SmartScreen, and macOS users may need to approve the
+app in System Settings > Privacy & Security before opening it.
