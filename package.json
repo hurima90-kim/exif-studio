@@ -1,6 +1,6 @@
 {
   "name": "exif-studio",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "View photo EXIF metadata and export captioned JPEG images.",
   "main": "./out/main/index.js",
   "author": "Euntae Kim",
